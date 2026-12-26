@@ -1,17 +1,24 @@
-import Sidebar from "./Sidebar";
+import { Outlet, useLocation } from "react-router";
+import MobileNav from "./MobileNav";
 import Navbar from "./Navbar";
+import Sidebar from "./Sidebar";
 
-const Layout = ({ children, showSidebar = false }) => {
+const Layout = () => {
+  const { pathname } = useLocation();
+  // an open chat needs the whole height of a phone; its header has a way back
+  const isChatPage = pathname.startsWith("/chat");
+
   return (
-    <div className="min-h-screen">
-      <div className="flex">
-        {showSidebar && <Sidebar />}
+    <div className="flex h-dvh">
+      <Sidebar />
 
-        <div className="flex-1 flex flex-col">
-          <Navbar />
-
-          <main className="flex-1 overflow-y-auto">{children}</main>
-        </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {!isChatPage && <Navbar />}
+        {/* the key makes every page start at its top */}
+        <main key={isChatPage ? "/friends" : pathname} className="min-h-0 flex-1 overflow-y-auto">
+          <Outlet />
+        </main>
+        {!isChatPage && <MobileNav />}
       </div>
     </div>
   );

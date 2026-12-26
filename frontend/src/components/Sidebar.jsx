@@ -1,76 +1,52 @@
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
+import { LogOutIcon } from "lucide-react";
+import Avatar from "./Avatar";
+import CountBadge from "./CountBadge";
+import Logo from "./Logo";
+import ThemeSelector from "./ThemeSelector";
 import useAuthUser from "../hooks/useAuthUser";
-import useFriendRequests from "../hooks/useFriendRequests";
-import { showFallbackAvatar } from "../lib/utils";
-import { BellIcon, HomeIcon, ShipWheelIcon, UsersIcon } from "lucide-react";
+import useLogout from "../hooks/useLogout";
+import useNavLinks from "../hooks/useNavLinks";
 
 const Sidebar = () => {
   const { authUser } = useAuthUser();
-  const { incomingRequests } = useFriendRequests();
-  const location = useLocation();
-  const currentPath = location.pathname;
+  const { logoutMutation, isPending } = useLogout();
+  const links = useNavLinks();
 
   return (
-    <aside className="w-64 bg-base-200 border-r border-base-300 hidden lg:flex flex-col h-screen sticky top-0">
-      <div className="p-5 border-b border-base-300">
-        <Link to="/" className="flex items-center gap-2.5">
-          <ShipWheelIcon className="size-9 text-primary" />
-          <span className="text-3xl font-bold font-mono bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary  tracking-wider">
-            Streamify
-          </span>
-        </Link>
-      </div>
+    <aside className="hidden w-60 shrink-0 flex-col border-r border-base-content/10 bg-base-200 lg:flex">
+      <Link to="/" aria-label="Streamify home" className="flex h-16 items-center px-5">
+        <Logo />
+      </Link>
 
-      <nav className="flex-1 p-4 space-y-1">
-        <Link
-          to="/"
-          className={`btn btn-ghost justify-start w-full gap-3 px-3 normal-case ${
-            currentPath === "/" ? "btn-active" : ""
-          }`}
-        >
-          <HomeIcon className="size-5 text-base-content opacity-70" />
-          <span>Home</span>
-        </Link>
-
-        <Link
-          to="/friends"
-          className={`btn btn-ghost justify-start w-full gap-3 px-3 normal-case ${
-            currentPath === "/friends" ? "btn-active" : ""
-          }`}
-        >
-          <UsersIcon className="size-5 text-base-content opacity-70" />
-          <span>Friends</span>
-        </Link>
-
-        <Link
-          to="/notifications"
-          className={`btn btn-ghost justify-start w-full gap-3 px-3 normal-case ${
-            currentPath === "/notifications" ? "btn-active" : ""
-          }`}
-        >
-          <BellIcon className="size-5 text-base-content opacity-70" />
-          <span>Notifications</span>
-          {incomingRequests.length > 0 && (
-            <span className="badge badge-primary badge-sm ml-auto">{incomingRequests.length}</span>
-          )}
-        </Link>
+      <nav aria-label="Main" className="flex-1 space-y-1 overflow-y-auto p-3">
+        {links.map(({ to, label, icon, count, countLabel, isActive }) => (
+          <Link
+            key={to}
+            to={to}
+            aria-current={isActive ? "page" : undefined}
+            className={`flex h-11 items-center gap-3 rounded-lg px-3 font-medium transition-colors ${
+              isActive ? "bg-primary text-primary-content" : "hover:bg-base-content/10"
+            }`}
+          >
+            {icon}
+            {label}
+            <CountBadge count={count} label={countLabel} className="ml-auto ring-1 ring-base-200" />
+          </Link>
+        ))}
       </nav>
 
-      {/* USER PROFILE SECTION */}
-      <div className="p-4 border-t border-base-300 mt-auto">
-        <div className="flex items-center gap-3">
-          <div className="avatar">
-            <div className="w-10 rounded-full">
-              <img src={authUser?.profilePic} alt="User Avatar" onError={showFallbackAvatar} />
-            </div>
-          </div>
-          <div className="flex-1">
-            <p className="font-semibold text-sm">{authUser?.fullName}</p>
-            <p className="text-xs text-success flex items-center gap-1">
-              <span className="size-2 rounded-full bg-success inline-block" />
-              Online
-            </p>
-          </div>
+      <div className="space-y-2 border-t border-base-content/10 p-3">
+        <Link to="/profile" className="flex items-center gap-3 rounded-lg p-2 hover:bg-base-content/10">
+          <Avatar src={authUser?.profilePic} name={authUser?.fullName} size="sm" />
+          <span className="min-w-0 truncate text-sm font-semibold">{authUser?.fullName}</span>
+        </Link>
+        <div className="flex items-center justify-between">
+          <button type="button" className="btn btn-ghost px-3" onClick={() => logoutMutation()} disabled={isPending}>
+            <LogOutIcon className="size-5" aria-hidden="true" />
+            Log out
+          </button>
+          <ThemeSelector />
         </div>
       </div>
     </aside>

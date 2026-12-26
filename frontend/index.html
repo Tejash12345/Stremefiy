@@ -2,9 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#120c12" />
+    <meta
+      name="description"
+      content="Streamify matches you with language partners to chat and video call: you teach the language you speak and practise the one you are learning."
+    />
     <title>Streamify</title>
+    <script>
+      // before the first paint, so a saved theme does not flash
+      document.documentElement.dataset.theme = localStorage.getItem("streamify-theme") || "coffee";
+    </script>
   </head>
   <body>
     <div id="root"></div>

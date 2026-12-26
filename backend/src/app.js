@@ -6,6 +6,7 @@ import cors from "cors";
 import authRoutes from "./routes/auth.route.js";
 import userRoutes from "./routes/user.route.js";
 import chatRoutes from "./routes/chat.route.js";
+import aiRoutes from "./routes/ai.route.js";
 
 import { requireDB } from "./lib/db.js";
 import { requireEnv } from "./lib/env.js";
@@ -29,6 +30,7 @@ app.get("/api/health", (req, res) => res.status(200).json({ status: "ok" }));
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/chat", chatRoutes);
+app.use("/api/ai", aiRoutes);
 
 app.use("/api", (req, res) => res.status(404).json({ message: "Not found" }));
 

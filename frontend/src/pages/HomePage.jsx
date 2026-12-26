@@ -1,170 +1,164 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
-import toast from "react-hot-toast";
-import {
-  getOutgoingFriendReqs,
-  getRecommendedUsers,
-  getUserFriends,
-  sendFriendRequest,
-} from "../lib/api";
-import { Link } from "react-router";
-import { CheckCircleIcon, MapPinIcon, UserPlusIcon, UsersIcon } from "lucide-react";
+import { useCallback } from "react";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
+import { Link, useSearchParams } from "react-router";
+import { SearchXIcon, UsersIcon, WifiOffIcon } from "lucide-react";
+import EmptyState from "../components/EmptyState";
+import FriendStrip from "../components/FriendStrip";
+import PartnerCard from "../components/PartnerCard";
+import PartnerFilters from "../components/PartnerFilters";
+import useAuthUser from "../hooks/useAuthUser";
+import useRequestActions from "../hooks/useRequestActions";
+import { getPartners } from "../lib/api";
+import { capitialize, getErrorMessage } from "../lib/utils";
 
-import { capitialize, getErrorMessage, showFallbackAvatar } from "../lib/utils";
-
-import FriendCard, { getLanguageFlag } from "../components/FriendCard";
-import NoFriendsFound from "../components/NoFriendsFound";
+const GRID = "grid gap-4 sm:grid-cols-2 xl:grid-cols-3";
 
 const HomePage = () => {
-  const queryClient = useQueryClient();
+  const { authUser } = useAuthUser();
+  const actions = useRequestActions();
 
-  const { data: friends = [], isLoading: loadingFriends } = useQuery({
-    queryKey: ["friends"],
-    queryFn: getUserFriends,
-  });
+  // The filters live in the address, so going back to this page keeps them
+  const [searchParams, setSearchParams] = useSearchParams();
+  const filters = {
+    q: searchParams.get("q") || "",
+    speaks: searchParams.get("speaks") || "",
+    learning: searchParams.get("learning") || "",
+    match: searchParams.get("match") || "",
+  };
+  const hasFilters = Object.values(filters).some(Boolean);
 
-  const { data: recommendedUsers = [], isLoading: loadingUsers } = useQuery({
-    queryKey: ["users"],
-    queryFn: getRecommendedUsers,
-  });
-
-  const { data: outgoingFriendReqs } = useQuery({
-    queryKey: ["outgoingFriendReqs"],
-    queryFn: getOutgoingFriendReqs,
-  });
-
-  const { mutate: sendRequestMutation, isPending } = useMutation({
-    mutationFn: sendFriendRequest,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["outgoingFriendReqs"] }),
-    onError: (error) => toast.error(getErrorMessage(error)),
-  });
-
-  const outgoingRequestsIds = useMemo(
-    () => new Set(outgoingFriendReqs?.map((req) => req.recipient._id)),
-    [outgoingFriendReqs]
+  const changeFilters = useCallback(
+    (changes) =>
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          for (const [name, value] of Object.entries(changes)) {
+            if (value) next.set(name, value);
+            else next.delete(name);
+          }
+          return next;
+        },
+        { replace: true }
+      ),
+    [setSearchParams]
   );
 
+  const { data, error, isLoading, isPlaceholderData, refetch, hasNextPage, fetchNextPage, isFetchingNextPage } =
+    useInfiniteQuery({
+      queryKey: ["partners", filters],
+      queryFn: ({ pageParam }) => getPartners({ ...filters, page: pageParam }),
+      initialPageParam: 1,
+      getNextPageParam: ({ page, pages }) => (page < pages ? page + 1 : undefined),
+      placeholderData: keepPreviousData,
+    });
+
+  // someone who joins between two pages moves the others along, so a person can arrive twice
+  const partners = [
+    ...new Map(data?.pages.flatMap((page) => page.partners).map((partner) => [partner._id, partner])).values(),
+  ];
+  const total = data?.pages[0].total;
+
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
-      <div className="container mx-auto space-y-10">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Your Friends</h2>
-          <Link to="/notifications" className="btn btn-outline btn-sm">
-            <UsersIcon className="mr-2 size-4" />
-            Friend Requests
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+      <section aria-labelledby="friends-title">
+        <div className="mb-2 flex items-center justify-between">
+          <h2 id="friends-title" className="text-lg font-semibold">
+            Your friends
+          </h2>
+          <Link to="/friends" className="link-hover link flex h-11 items-center text-sm font-medium">
+            All chats
           </Link>
         </div>
+        <FriendStrip />
+      </section>
 
-        {loadingFriends ? (
-          <div className="flex justify-center py-12">
-            <span className="loading loading-spinner loading-lg" />
-          </div>
-        ) : friends.length === 0 ? (
-          <NoFriendsFound />
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {friends.map((friend) => (
-              <FriendCard key={friend._id} friend={friend} />
+      <section aria-labelledby="partners-title">
+        <h1 id="partners-title" className="text-2xl font-bold tracking-tight sm:text-3xl">
+          Meet new learners
+        </h1>
+        <p className="mb-5 mt-1 text-base-content/80">
+          You speak {capitialize(authUser.nativeLanguage)} and are learning {capitialize(authUser.learningLanguage)}.
+          Your best matches come first.
+        </p>
+
+        <PartnerFilters filters={filters} onChange={changeFilters} />
+
+        <div className="mb-2 mt-1 flex h-12 items-center text-sm">
+          <label className="flex h-full cursor-pointer items-center gap-3 pr-3">
+            <input
+              type="checkbox"
+              className="toggle toggle-primary"
+              checked={filters.match === "good"}
+              onChange={(e) => changeFilters({ match: e.target.checked ? "good" : "" })}
+            />
+            Speaks what I learn
+          </label>
+          {hasFilters && (
+            <button
+              type="button"
+              className="btn btn-ghost px-3"
+              onClick={() => changeFilters({ q: "", speaks: "", learning: "", match: "" })}
+              aria-label="Clear filters"
+            >
+              Clear
+            </button>
+          )}
+          <p role="status" className="ml-auto shrink-0 text-base-content/80">
+            {total !== undefined && !error && `${total} ${total === 1 ? "person" : "people"}`}
+          </p>
+        </div>
+
+        {error ? (
+          <EmptyState
+            icon={WifiOffIcon}
+            title="The list could not be loaded"
+            action={
+              <button type="button" className="btn btn-primary" onClick={() => refetch()}>
+                Try again
+              </button>
+            }
+          >
+            {getErrorMessage(error)}
+          </EmptyState>
+        ) : isLoading ? (
+          <div className={GRID} aria-hidden="true">
+            {[1, 2, 3, 4, 5, 6].map((item) => (
+              <div key={item} className="skeleton h-72 rounded-xl bg-base-200" />
             ))}
           </div>
-        )}
-
-        <section>
-          <div className="mb-6 sm:mb-8">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Meet New Learners</h2>
-                <p className="opacity-70">
-                  Discover perfect language exchange partners based on your profile
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {loadingUsers ? (
-            <div className="flex justify-center py-12">
-              <span className="loading loading-spinner loading-lg" />
-            </div>
-          ) : recommendedUsers.length === 0 ? (
-            <div className="card bg-base-200 p-6 text-center">
-              <h3 className="font-semibold text-lg mb-2">No recommendations available</h3>
-              <p className="text-base-content opacity-70">
-                Check back later for new language partners!
-              </p>
-            </div>
+        ) : partners.length === 0 ? (
+          hasFilters ? (
+            <EmptyState icon={SearchXIcon} title="Nobody matches these filters">
+              Try another language or a shorter search.
+            </EmptyState>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {recommendedUsers.map((user) => {
-                const hasRequestBeenSent = outgoingRequestsIds.has(user._id);
-
-                return (
-                  <div
-                    key={user._id}
-                    className="card bg-base-200 hover:shadow-lg transition-all duration-300"
-                  >
-                    <div className="card-body p-5 space-y-4">
-                      <div className="flex items-center gap-3">
-                        <div className="avatar size-16 rounded-full">
-                          <img
-                            src={user.profilePic}
-                            alt={user.fullName}
-                            onError={showFallbackAvatar}
-                          />
-                        </div>
-
-                        <div>
-                          <h3 className="font-semibold text-lg">{user.fullName}</h3>
-                          {user.location && (
-                            <div className="flex items-center text-xs opacity-70 mt-1">
-                              <MapPinIcon className="size-3 mr-1" />
-                              {user.location}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Languages with flags */}
-                      <div className="flex flex-wrap gap-1.5">
-                        <span className="badge badge-secondary">
-                          {getLanguageFlag(user.nativeLanguage)}
-                          Native: {capitialize(user.nativeLanguage)}
-                        </span>
-                        <span className="badge badge-outline">
-                          {getLanguageFlag(user.learningLanguage)}
-                          Learning: {capitialize(user.learningLanguage)}
-                        </span>
-                      </div>
-
-                      {user.bio && <p className="text-sm opacity-70">{user.bio}</p>}
-
-                      {/* Action button */}
-                      <button
-                        className={`btn w-full mt-2 ${
-                          hasRequestBeenSent ? "btn-disabled" : "btn-primary"
-                        } `}
-                        onClick={() => sendRequestMutation(user._id)}
-                        disabled={hasRequestBeenSent || isPending}
-                      >
-                        {hasRequestBeenSent ? (
-                          <>
-                            <CheckCircleIcon className="size-4 mr-2" />
-                            Request Sent
-                          </>
-                        ) : (
-                          <>
-                            <UserPlusIcon className="size-4 mr-2" />
-                            Send Friend Request
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
-      </div>
+            <EmptyState icon={UsersIcon} title="You have met everyone here">
+              New people appear here as soon as they join.
+            </EmptyState>
+          )
+        ) : (
+          <>
+            <ul className={`${GRID} transition-opacity ${isPlaceholderData ? "opacity-60" : ""}`}>
+              {partners.map((partner) => (
+                <PartnerCard key={partner._id} partner={partner} actions={actions} />
+              ))}
+            </ul>
+            {hasNextPage && (
+              <div className="mt-6 flex justify-center">
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => fetchNextPage()}
+                  disabled={isFetchingNextPage}
+                >
+                  {isFetchingNextPage && <span className="loading loading-spinner loading-sm" aria-hidden="true" />}
+                  Show more people
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </section>
     </div>
   );
 };

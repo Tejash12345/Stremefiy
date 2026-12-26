@@ -1,137 +1,132 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import toast from "react-hot-toast";
-import { acceptFriendRequest } from "../lib/api";
-import { getErrorMessage, showFallbackAvatar } from "../lib/utils";
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router";
+import { BellIcon } from "lucide-react";
+import Avatar from "../components/Avatar";
+import EmptyState from "../components/EmptyState";
 import useFriendRequests from "../hooks/useFriendRequests";
-import { BellIcon, ClockIcon, MessageSquareIcon, UserCheckIcon } from "lucide-react";
-import NoNotificationsFound from "../components/NoNotificationsFound";
+import useRequestActions from "../hooks/useRequestActions";
+import { getOutgoingFriendReqs } from "../lib/api";
+import { capitialize, formatTimeAgo } from "../lib/utils";
+
+const Section = ({ title, children }) => (
+  <section>
+    <h2 className="mb-3 text-lg font-semibold">{title}</h2>
+    <ul className="divide-y divide-base-content/10 rounded-xl border border-base-content/10 bg-base-200">
+      {children}
+    </ul>
+  </section>
+);
+
+const Row = ({ person, date, text, children }) => (
+  <li className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
+    <div className="flex min-w-0 flex-1 basis-60 items-center gap-3">
+      <Avatar src={person.profilePic} name={person.fullName} />
+      <div className="min-w-0">
+        <h3 className="truncate font-semibold">{person.fullName}</h3>
+        <p className="text-sm text-base-content/80">
+          {text}
+          <span className="block">{formatTimeAgo(date)}</span>
+        </p>
+      </div>
+    </div>
+    <div className="flex w-full gap-2 sm:w-auto">{children}</div>
+  </li>
+);
+
+const languagesOf = (person) =>
+  person.nativeLanguage &&
+  `Speaks ${capitialize(person.nativeLanguage)}, learning ${capitialize(person.learningLanguage)}`;
 
 const NotificationsPage = () => {
-  const queryClient = useQueryClient();
-
   const { incomingRequests, acceptedRequests, isLoading } = useFriendRequests();
-
-  const { mutate: acceptRequestMutation, isPending } = useMutation({
-    mutationFn: acceptFriendRequest,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["friendRequests"] });
-      queryClient.invalidateQueries({ queryKey: ["friends"] });
-      queryClient.invalidateQueries({ queryKey: ["users"] });
-    },
-    onError: (error) => toast.error(getErrorMessage(error)),
+  const { data: sentRequests = [] } = useQuery({
+    queryKey: ["outgoingFriendReqs"],
+    queryFn: getOutgoingFriendReqs,
   });
+  const { acceptRequest, removeRequest, pendingId } = useRequestActions();
+
+  const isEmpty = incomingRequests.length + acceptedRequests.length + sentRequests.length === 0;
+  const latestAccepted = [...acceptedRequests].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
-      <div className="container mx-auto max-w-4xl space-y-8">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight mb-6">Notifications</h1>
+    <div className="mx-auto max-w-3xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
+      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Notifications</h1>
 
-        {isLoading ? (
-          <div className="flex justify-center py-12">
-            <span className="loading loading-spinner loading-lg"></span>
-          </div>
-        ) : (
-          <>
-            {incomingRequests.length > 0 && (
-              <section className="space-y-4">
-                <h2 className="text-xl font-semibold flex items-center gap-2">
-                  <UserCheckIcon className="h-5 w-5 text-primary" />
-                  Friend Requests
-                  <span className="badge badge-primary ml-2">{incomingRequests.length}</span>
-                </h2>
+      {isLoading ? (
+        <div className="space-y-3" aria-hidden="true">
+          {[1, 2, 3].map((item) => (
+            <div key={item} className="skeleton h-20 rounded-xl bg-base-200" />
+          ))}
+        </div>
+      ) : isEmpty ? (
+        <EmptyState
+          icon={BellIcon}
+          title="No notifications yet"
+          action={
+            <Link to="/" className="btn btn-primary">
+              Find language partners
+            </Link>
+          }
+        >
+          Friend requests you receive or send will appear here.
+        </EmptyState>
+      ) : (
+        <>
+          {incomingRequests.length > 0 && (
+            <Section title="Friend requests">
+              {incomingRequests.map(({ _id, sender, createdAt }) => (
+                <Row key={_id} person={sender} date={createdAt} text={languagesOf(sender)}>
+                  <button
+                    type="button"
+                    className="btn btn-primary flex-1 sm:flex-none"
+                    onClick={() => acceptRequest(_id)}
+                    disabled={pendingId === _id}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-ghost flex-1 sm:flex-none"
+                    onClick={() => removeRequest(_id)}
+                    disabled={pendingId === _id}
+                  >
+                    Decline
+                  </button>
+                </Row>
+              ))}
+            </Section>
+          )}
 
-                <div className="space-y-3">
-                  {incomingRequests.map((request) => (
-                    <div
-                      key={request._id}
-                      className="card bg-base-200 shadow-sm hover:shadow-md transition-shadow"
-                    >
-                      <div className="card-body p-4">
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div className="avatar w-14 h-14 rounded-full bg-base-300">
-                              <img
-                                src={request.sender.profilePic}
-                                alt={request.sender.fullName}
-                                onError={showFallbackAvatar}
-                              />
-                            </div>
-                            <div>
-                              <h3 className="font-semibold">{request.sender.fullName}</h3>
-                              <div className="flex flex-wrap gap-1.5 mt-1">
-                                <span className="badge badge-secondary badge-sm">
-                                  Native: {request.sender.nativeLanguage}
-                                </span>
-                                <span className="badge badge-outline badge-sm">
-                                  Learning: {request.sender.learningLanguage}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
+          {sentRequests.length > 0 && (
+            <Section title="Waiting for an answer">
+              {sentRequests.map(({ _id, recipient, createdAt }) => (
+                <Row key={_id} person={recipient} date={createdAt} text={languagesOf(recipient)}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost flex-1 sm:flex-none"
+                    onClick={() => removeRequest(_id)}
+                    disabled={pendingId === _id}
+                  >
+                    Cancel request
+                  </button>
+                </Row>
+              ))}
+            </Section>
+          )}
 
-                          <button
-                            className="btn btn-primary btn-sm"
-                            onClick={() => acceptRequestMutation(request._id)}
-                            disabled={isPending}
-                          >
-                            Accept
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* ACCEPTED REQS NOTIFICATONS */}
-            {acceptedRequests.length > 0 && (
-              <section className="space-y-4">
-                <h2 className="text-xl font-semibold flex items-center gap-2">
-                  <BellIcon className="h-5 w-5 text-success" />
-                  New Connections
-                </h2>
-
-                <div className="space-y-3">
-                  {acceptedRequests.map((notification) => (
-                    <div key={notification._id} className="card bg-base-200 shadow-sm">
-                      <div className="card-body p-4">
-                        <div className="flex items-start gap-3">
-                          <div className="avatar mt-1 size-10 rounded-full">
-                            <img
-                              src={notification.recipient.profilePic}
-                              alt={notification.recipient.fullName}
-                              onError={showFallbackAvatar}
-                            />
-                          </div>
-                          <div className="flex-1">
-                            <h3 className="font-semibold">{notification.recipient.fullName}</h3>
-                            <p className="text-sm my-1">
-                              {notification.recipient.fullName} accepted your friend request
-                            </p>
-                            <p className="text-xs flex items-center opacity-70">
-                              <ClockIcon className="h-3 w-3 mr-1" />
-                              Recently
-                            </p>
-                          </div>
-                          <div className="badge badge-success">
-                            <MessageSquareIcon className="h-3 w-3 mr-1" />
-                            New Friend
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {incomingRequests.length === 0 && acceptedRequests.length === 0 && (
-              <NoNotificationsFound />
-            )}
-          </>
-        )}
-      </div>
+          {latestAccepted.length > 0 && (
+            <Section title="New connections">
+              {latestAccepted.map(({ _id, recipient, updatedAt }) => (
+                <Row key={_id} person={recipient} date={updatedAt} text="Accepted your friend request">
+                  <Link to={`/chat/${recipient._id}`} className="btn btn-outline flex-1 sm:flex-none">
+                    Message
+                  </Link>
+                </Row>
+              ))}
+            </Section>
+          )}
+        </>
+      )}
     </div>
   );
 };

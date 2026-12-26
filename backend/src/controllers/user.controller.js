@@ -21,6 +21,91 @@ export async function getRecommendedUsers(req, res) {
   }
 }
 
+const PARTNERS_PER_PAGE = 12;
+
+// Finds "Lucía" when someone types "lucia"
+const LETTER_VARIANTS = { a: "aáàâäãåā", c: "cç", e: "eéèêëē", i: "iíìîïīı", n: "nñ", o: "oóòôöõōø", s: "sşš", u: "uúùûüū", y: "yýÿ" };
+const toSearchPattern = (text) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/[a-z]/gi, (letter) => (LETTER_VARIANTS[letter.toLowerCase()] ? `[${LETTER_VARIANTS[letter.toLowerCase()]}]` : letter));
+
+// People to practise with, best match first. "mutual": each speaks what the other learns.
+export async function getPartners(req, res) {
+  try {
+    const me = req.user;
+    const { q, speaks, learning, match } = req.query;
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+
+    const conditions = [{ _id: { $nin: [me._id, ...me.friends] } }, { isOnboarded: true }];
+    if (typeof speaks === "string" && speaks) conditions.push({ nativeLanguage: speaks });
+    if (typeof learning === "string" && learning) conditions.push({ learningLanguage: learning });
+    if (match === "good") conditions.push({ nativeLanguage: me.learningLanguage });
+    if (typeof q === "string" && q.trim()) {
+      const pattern = { $regex: toSearchPattern(q.trim().slice(0, 60)), $options: "i" };
+      conditions.push({
+        $or: ["fullName", "location", "nativeLanguage", "learningLanguage"].map((field) => ({ [field]: pattern })),
+      });
+    }
+    const filter = { $and: conditions };
+
+    const [total, users] = await Promise.all([
+      User.countDocuments(filter),
+      User.aggregate([
+        { $match: filter },
+        {
+          $addFields: {
+            score: {
+              $add: [
+                { $cond: [{ $eq: ["$nativeLanguage", { $literal: me.learningLanguage }] }, 2, 0] },
+                { $cond: [{ $eq: ["$learningLanguage", { $literal: me.nativeLanguage }] }, 1, 0] },
+              ],
+            },
+          },
+        },
+        { $sort: { score: -1, createdAt: -1, _id: -1 } },
+        { $skip: (page - 1) * PARTNERS_PER_PAGE },
+        { $limit: PARTNERS_PER_PAGE },
+        {
+          $project: {
+            fullName: 1,
+            profilePic: 1,
+            bio: 1,
+            nativeLanguage: 1,
+            learningLanguage: 1,
+            location: 1,
+            match: { $arrayElemAt: [[null, "learns", "speaks", "mutual"], "$score"] },
+          },
+        },
+      ]),
+    ]);
+
+    const ids = users.map((user) => user._id);
+    const requests = await FriendRequest.find({
+      status: "pending",
+      $or: [
+        { sender: me._id, recipient: { $in: ids } },
+        { sender: { $in: ids }, recipient: me._id },
+      ],
+    });
+
+    const partners = users.map((user) => {
+      const request = requests.find((r) => r.sender.equals(user._id) || r.recipient.equals(user._id));
+      return {
+        ...user,
+        request: request ? { _id: request._id, isMine: request.sender.equals(me._id) } : null,
+      };
+    });
+
+    res.status(200).json({ partners, total, page, pages: Math.ceil(total / PARTNERS_PER_PAGE) });
+  } catch (error) {
+    console.error("Error in getPartners controller", error.message);
+    res.status(500).json({ message: "Internal Server Error" });
+  }
+}
+
 export async function getMyFriends(req, res) {
   try {
     const user = await User.findById(req.user.id)
@@ -119,6 +204,32 @@ export async function acceptFriendRequest(req, res) {
     res.status(200).json({ message: "Friend request accepted" });
   } catch (error) {
     console.log("Error in acceptFriendRequest controller", error.message);
+    res.status(500).json({ message: "Internal Server Error" });
+  }
+}
+
+// The recipient declines, or the sender takes the request back
+export async function deleteFriendRequest(req, res) {
+  try {
+    const { id: requestId } = req.params;
+
+    if (!mongoose.isValidObjectId(requestId)) {
+      return res.status(400).json({ message: "Invalid friend request id" });
+    }
+
+    const { deletedCount } = await FriendRequest.deleteOne({
+      _id: requestId,
+      status: "pending",
+      $or: [{ sender: req.user._id }, { recipient: req.user._id }],
+    });
+
+    if (deletedCount === 0) {
+      return res.status(404).json({ message: "This request is no longer pending" });
+    }
+
+    res.status(200).json({ message: "Friend request removed" });
+  } catch (error) {
+    console.error("Error in deleteFriendRequest controller", error.message);
     res.status(500).json({ message: "Internal Server Error" });
   }
 }

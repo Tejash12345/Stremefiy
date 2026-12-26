@@ -1,130 +1,117 @@
-import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 
 import HomePage from "./pages/HomePage.jsx";
 import SignUpPage from "./pages/SignUpPage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import NotificationsPage from "./pages/NotificationsPage.jsx";
 import OnboardingPage from "./pages/OnboardingPage.jsx";
-import FriendsPage from "./pages/FriendsPage.jsx"; // ✅ New Import
+import FriendsPage from "./pages/FriendsPage.jsx";
+import ProfilePage from "./pages/ProfilePage.jsx";
 
 import { Toaster } from "react-hot-toast";
 
 import ChatLoader from "./components/ChatLoader.jsx";
+import InboxLayout from "./components/InboxLayout.jsx";
+import IncomingCall from "./components/IncomingCall.jsx";
+import Layout from "./components/Layout.jsx";
 import PageLoader from "./components/PageLoader.jsx";
 import useAuthUser from "./hooks/useAuthUser.js";
-import Layout from "./components/Layout.jsx";
-import { useThemeStore } from "./store/useThemeStore.js";
+import useChatConnection from "./hooks/useChatConnection.js";
+import { selectUnreadTotal, useChatStore } from "./store/useChatStore.js";
 
 // The Stream SDKs are most of the bundle, so they load only when a chat or call opens
 const CallPage = lazy(() => import("./pages/CallPage.jsx"));
 const ChatPage = lazy(() => import("./pages/ChatPage.jsx"));
 
+// Everything for signed-in people with a finished profile. A link opened while signed out,
+// for example to a call, is remembered until after the login. After a logout it is not:
+// the next person to sign in starts at home.
+const MembersOnly = () => {
+  const { authUser } = useAuthUser();
+  const location = useLocation();
+  const [wasSignedIn] = useState(Boolean(authUser));
+
+  if (!authUser) {
+    return <Navigate to="/login" state={wasSignedIn ? null : { from: location.pathname }} replace />;
+  }
+  if (!authUser.isOnboarded) return <Navigate to="/onboarding" state={location.state} replace />;
+  return <Outlet />;
+};
+
+const GuestsOnly = () => {
+  const { authUser } = useAuthUser();
+  const { state } = useLocation();
+
+  return authUser ? <Navigate to={state?.from || "/"} replace /> : <Outlet />;
+};
+
 const App = () => {
   const { isLoading, authUser } = useAuthUser();
-  const { theme } = useThemeStore();
+  useChatConnection();
 
-  const isAuthenticated = Boolean(authUser);
-  const isOnboarded = authUser?.isOnboarded;
+  const incomingCall = useChatStore((state) => state.incomingCall);
+  const unread = useChatStore(selectUnreadTotal);
+
+  useEffect(() => {
+    document.title = incomingCall
+      ? `${incomingCall.caller.name} is calling | Streamify`
+      : `${unread ? `(${unread}) ` : ""}Streamify`;
+  }, [incomingCall, unread]);
 
   if (isLoading) return <PageLoader />;
 
   return (
-    <div className="h-screen" data-theme={theme}>
+    <>
       <Routes>
-        <Route
-          path="/"
-          element={
-            isAuthenticated && isOnboarded ? (
-              <Layout showSidebar={true}>
-                <HomePage />
-              </Layout>
-            ) : (
-              <Navigate to={!isAuthenticated ? "/login" : "/onboarding"} />
-            )
-          }
-        />
-        <Route
-          path="/signup"
-          element={
-            !isAuthenticated ? <SignUpPage /> : <Navigate to={isOnboarded ? "/" : "/onboarding"} />
-          }
-        />
-        <Route
-          path="/login"
-          element={
-            !isAuthenticated ? <LoginPage /> : <Navigate to={isOnboarded ? "/" : "/onboarding"} />
-          }
-        />
-        <Route
-          path="/notifications"
-          element={
-            isAuthenticated && isOnboarded ? (
-              <Layout showSidebar={true}>
-                <NotificationsPage />
-              </Layout>
-            ) : (
-              <Navigate to={!isAuthenticated ? "/login" : "/onboarding"} />
-            )
-          }
-        />
-        <Route
-          path="/call/:id"
-          element={
-            isAuthenticated && isOnboarded ? (
-              <Suspense fallback={<PageLoader />}>
-                <CallPage />
-              </Suspense>
-            ) : (
-              <Navigate to={!isAuthenticated ? "/login" : "/onboarding"} />
-            )
-          }
-        />
-        <Route
-          path="/chat/:id"
-          element={
-            isAuthenticated && isOnboarded ? (
-              <Layout showSidebar={false}>
-                <Suspense fallback={<ChatLoader />}>
-                  <ChatPage />
-                </Suspense>
-              </Layout>
-            ) : (
-              <Navigate to={!isAuthenticated ? "/login" : "/onboarding"} />
-            )
-          }
-        />
+        <Route element={<GuestsOnly />}>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignUpPage />} />
+        </Route>
+
         <Route
           path="/onboarding"
           element={
-            isAuthenticated ? (
-              !isOnboarded ? (
-                <OnboardingPage />
-              ) : (
-                <Navigate to="/" />
-              )
-            ) : (
-              <Navigate to="/login" />
-            )
+            !authUser ? <Navigate to="/login" /> : authUser.isOnboarded ? <Navigate to="/" /> : <OnboardingPage />
           }
         />
-        <Route
-          path="/friends" // ✅ NEW ROUTE
-          element={
-            isAuthenticated && isOnboarded ? (
-              <Layout showSidebar={true}>
-                <FriendsPage />
-              </Layout>
-            ) : (
-              <Navigate to={!isAuthenticated ? "/login" : "/onboarding"} />
-            )
-          }
-        />
-        <Route path="*" element={<Navigate to="/" />} /> {/* ✅ Fallback */}
+
+        <Route element={<MembersOnly />}>
+          <Route
+            path="/call/:id"
+            element={
+              <Suspense fallback={<PageLoader />}>
+                <CallPage />
+              </Suspense>
+            }
+          />
+          <Route element={<Layout />}>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/notifications" element={<NotificationsPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route element={<InboxLayout />}>
+              <Route path="/friends" element={<FriendsPage />} />
+              <Route
+                path="/chat/:id"
+                element={
+                  <Suspense fallback={<ChatLoader />}>
+                    <ChatPage />
+                  </Suspense>
+                }
+              />
+            </Route>
+          </Route>
+        </Route>
+
+        <Route path="*" element={<Navigate to="/" />} />
       </Routes>
 
-      <Toaster />
-    </div>
+      {incomingCall && <IncomingCall key={incomingCall.messageId} />}
+      <Toaster
+        containerStyle={{ top: "max(1rem, env(safe-area-inset-top))" }}
+        toastOptions={{ className: "!bg-base-300 !text-base-content !max-w-sm" }}
+      />
+    </>
   );
 };
 

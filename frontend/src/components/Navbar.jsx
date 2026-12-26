@@ -1,77 +1,14 @@
-import { Link, useLocation } from "react-router";
-import useAuthUser from "../hooks/useAuthUser";
-import { BellIcon, LogOutIcon, ShipWheelIcon } from "lucide-react";
+import { Link } from "react-router";
+import Logo from "./Logo";
 import ThemeSelector from "./ThemeSelector";
-import useLogout from "../hooks/useLogout";
-import useFriendRequests from "../hooks/useFriendRequests";
-import { showFallbackAvatar } from "../lib/utils";
 
-const Navbar = () => {
-  const { authUser } = useAuthUser();
-  const location = useLocation();
-  const isChatPage = location.pathname?.startsWith("/chat");
-
-  // const queryClient = useQueryClient();
-  // const { mutate: logoutMutation } = useMutation({
-  //   mutationFn: logout,
-  //   onSuccess: () => queryClient.invalidateQueries({ queryKey: ["authUser"] }),
-  // });
-
-  const { logoutMutation } = useLogout();
-  const { incomingRequests } = useFriendRequests();
-
-  return (
-    <nav className="bg-base-200 border-b border-base-300 sticky top-0 z-30 h-16 flex items-center">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-end w-full">
-          {/* LOGO - ONLY IN THE CHAT PAGE */}
-          {isChatPage && (
-            <div className="pl-5">
-              <Link to="/" className="flex items-center gap-2.5">
-                <ShipWheelIcon className="size-9 text-primary" />
-                <span className="text-3xl font-bold font-mono bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary  tracking-wider">
-                    ChatterBox
-                </span>
-              </Link>
-            </div>
-          )}
-
-          <div className="flex items-center gap-3 sm:gap-4 ml-auto">
-            <Link to={"/notifications"}>
-              <button className="btn btn-ghost btn-circle" aria-label="Notifications">
-                <div className="indicator">
-                  <BellIcon className="h-6 w-6 text-base-content opacity-70" />
-                  {incomingRequests.length > 0 && (
-                    <span className="badge badge-primary badge-xs indicator-item">
-                      {incomingRequests.length}
-                    </span>
-                  )}
-                </div>
-              </button>
-            </Link>
-          </div>
-
-          {/* TODO */}
-          <ThemeSelector />
-
-          <div className="avatar">
-            <div className="w-9 rounded-full">
-              <img
-                src={authUser?.profilePic}
-                alt="User Avatar"
-                rel="noreferrer"
-                onError={showFallbackAvatar}
-              />
-            </div>
-          </div>
-
-          {/* Logout button */}
-          <button className="btn btn-ghost btn-circle" onClick={() => logoutMutation()} aria-label="Logout">
-            <LogOutIcon className="h-6 w-6 text-base-content opacity-70" />
-          </button>
-        </div>
-      </div>
-    </nav>
-  );
-};
+// Phones and tablets only: on large screens the sidebar holds all of this
+const Navbar = () => (
+  <header className="flex min-h-14 shrink-0 items-center justify-between border-b border-base-content/10 bg-base-200 pl-4 pr-1 pt-[env(safe-area-inset-top)] sm:pl-6 lg:hidden">
+    <Link to="/" aria-label="Streamify home" className="flex h-11 items-center">
+      <Logo />
+    </Link>
+    <ThemeSelector />
+  </header>
+);
 export default Navbar;

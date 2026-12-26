@@ -2,7 +2,7 @@ import { StreamChat } from "stream-chat";
 import "dotenv/config";
 
 // Created on first use so that a missing key does not stop the whole API from starting.
-const getStreamClient = () => {
+export const getStreamClient = () => {
   const apiKey = process.env.STEAM_API_KEY;
   const apiSecret = process.env.STEAM_API_SECRET;
 
@@ -11,9 +11,21 @@ const getStreamClient = () => {
   return StreamChat.getInstance(apiKey, apiSecret);
 };
 
-export const upsertStreamUser = async (userData) => {
-  await getStreamClient().upsertUsers([userData]);
-  return userData;
+const toStreamUser = (user) => ({
+  id: user._id.toString(),
+  name: user.fullName,
+  image: user.profilePic || "",
+});
+
+export const upsertStreamUsers = (...users) => getStreamClient().upsertUsers(users.map(toStreamUser));
+
+// For profile changes: they are already saved here, so a Stream failure is logged and not returned.
+export const syncStreamUser = async (user) => {
+  try {
+    await upsertStreamUsers(user);
+  } catch (error) {
+    console.log("Error updating Stream user:", error.message);
+  }
 };
 
 export const generateStreamToken = (userId) => getStreamClient().createToken(userId.toString());

@@ -7,13 +7,30 @@ export const getErrorMessage = (error) =>
     ? "Something went wrong. Please try again."
     : "Could not reach the server. Please check your connection.");
 
-const FALLBACK_AVATAR =
-  "data:image/svg+xml," +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#94a3b8"><rect width="24" height="24" fill="#334155"/><circle cx="12" cy="9" r="4"/><path d="M4 22a8 8 0 0 1 16 0z"/></svg>'
-  );
+const DAY = 24 * 60 * 60 * 1000;
+const startOfDay = (date) => new Date(date).setHours(0, 0, 0, 0);
 
-// onError handler for profile pictures: they come from an external avatar service that can be down
-export const showFallbackAvatar = (event) => {
-  if (event.currentTarget.src !== FALLBACK_AVATAR) event.currentTarget.src = FALLBACK_AVATAR;
+// For lists: "5:02 PM", "Yesterday", "Tue", "Mar 12"
+export const formatListTime = (date) => {
+  const days = Math.round((startOfDay(Date.now()) - startOfDay(date)) / DAY);
+
+  if (days <= 0) return new Date(date).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (days === 1) return "Yesterday";
+  if (days < 7) return new Date(date).toLocaleDateString("en-US", { weekday: "short" });
+  return new Date(date).toLocaleDateString("en-US", { day: "numeric", month: "short" });
 };
+
+// For sentences: "just now", "5 minutes ago", "3 days ago"
+export const formatTimeAgo = (date) => {
+  const minutes = Math.round((Date.now() - new Date(date)) / 60000);
+  const formatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return formatter.format(-minutes, "minute");
+  if (minutes < 24 * 60) return formatter.format(-Math.round(minutes / 60), "hour");
+  if (minutes < 30 * 24 * 60) return formatter.format(-Math.round(minutes / (24 * 60)), "day");
+  return new Date(date).toLocaleDateString("en-US", { day: "numeric", month: "short", year: "numeric" });
+};
+
+export const formatDuration = (seconds) =>
+  seconds < 60 ? `${seconds} sec` : `${Math.floor(seconds / 60)} min${seconds % 60 ? ` ${seconds % 60} sec` : ""}`;

@@ -3,7 +3,7 @@ import { getStreamToken } from "../lib/api";
 import { getErrorMessage } from "../lib/utils";
 
 const useStreamToken = (authUser) => {
-  const { data, error } = useQuery({
+  const { data, error, refetch } = useQuery({
     queryKey: ["streamToken"],
     queryFn: getStreamToken,
     enabled: !!authUser, // this will run only when authUser is available
@@ -15,6 +15,8 @@ const useStreamToken = (authUser) => {
     token: data?.token,
     // the key the token was signed for; the build-time variable is only a fallback
     apiKey: data?.apiKey || import.meta.env.VITE_STREAM_API_KEY,
+    isAiEnabled: Boolean(data?.isAiEnabled),
+    refetch,
     errorMessage: error ? getErrorMessage(error) : null,
   };
 };

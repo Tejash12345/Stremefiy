@@ -6,6 +6,9 @@ Highlights:
 
 - 🌐 Real-time Messaging with Typing Indicators & Reactions
 - 📹 1-on-1 and Group Video Calls with Screen Sharing & Recording
+- 📞 Calls ring with Accept / Decline, a camera and microphone check, and missed calls in the chat
+- 🤝 Partner search that puts people first who speak what you learn and learn what you speak
+- 📥 Friends list with unread badges, last message and who is online
 - 🔐 JWT Authentication & Protected Routes
 - 🌍 Language Exchange Platform with 32 Unique UI Themes
 - ⚡ Tech Stack: React + Express + MongoDB + TailwindCSS + TanStack Query
@@ -29,6 +32,9 @@ STEAM_API_SECRET=your_steam_api_secret
 JWT_SECRET_KEY=your_jwt_secret
 NODE_ENV=development
 ```
+
+`APPS_AI_URL` is optional: the address of the AI service that translates messages and checks grammar in the chat.
+Without it these buttons do not appear.
 
 ### Frontend (`/frontend`)
 

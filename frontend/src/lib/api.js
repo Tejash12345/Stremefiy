@@ -34,11 +34,6 @@ export async function getUserFriends() {
   return response.data;
 }
 
-export async function getRecommendedUsers() {
-  const response = await axiosInstance.get("/users");
-  return response.data;
-}
-
 export async function getOutgoingFriendReqs() {
   const response = await axiosInstance.get("/users/outgoing-friend-requests");
   return response.data;
@@ -61,5 +56,46 @@ export async function acceptFriendRequest(requestId) {
 
 export async function getStreamToken() {
   const response = await axiosInstance.get("/chat/token");
+  return response.data;
+}
+
+export async function getPartners({ q, speaks, learning, match, page }) {
+  const params = { q, speaks, learning, match, page };
+  const response = await axiosInstance.get("/users/partners", { params });
+  return response.data;
+}
+
+export async function deleteFriendRequest(requestId) {
+  const response = await axiosInstance.delete(`/users/friend-request/${requestId}`);
+  return response.data;
+}
+
+export async function updateMyProfile(profile) {
+  const response = await axiosInstance.put("/users/me", profile);
+  return response.data;
+}
+
+export async function uploadMyPhoto(image) {
+  const response = await axiosInstance.put("/users/me/photo", { image });
+  return response.data;
+}
+
+export async function removeMyPhoto() {
+  const response = await axiosInstance.delete("/users/me/photo");
+  return response.data;
+}
+
+export async function registerFriendInChat(friendId) {
+  const response = await axiosInstance.post(`/chat/friends/${friendId}`);
+  return response.data;
+}
+
+export async function getLanguageHelp(request) {
+  const response = await axiosInstance.post("/ai/language", request);
+  return response.data;
+}
+
+export async function declineCall(messageId) {
+  const response = await axiosInstance.post(`/chat/calls/${messageId}/decline`);
   return response.data;
 }

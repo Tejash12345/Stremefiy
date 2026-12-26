@@ -1,0 +1,92 @@
+/* Stream's chat components in the colours of the chosen theme */
+.chat-area .str-chat {
+  /* used inside `font` shorthands, where "inherit" is not allowed */
+  --str-chat__font-family: ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji";
+  --str-chat__primary-color: oklch(var(--p));
+  --str-chat__active-primary-color: oklch(var(--p));
+  --str-chat__on-primary-color: oklch(var(--pc));
+  --str-chat__primary-color-low-emphasis: oklch(var(--p) / 0.5);
+  --str-chat__primary-overlay-color: oklch(var(--p) / 0.6);
+  --str-chat__background-color: oklch(var(--b1));
+  --str-chat__secondary-background-color: oklch(var(--b2));
+  --str-chat__primary-surface-color: oklch(var(--p) / 0.2);
+  --str-chat__primary-surface-color-low-emphasis: oklch(var(--p) / 0.15);
+  --str-chat__surface-color: oklch(var(--bc) / 0.2);
+  --str-chat__secondary-surface-color: oklch(var(--bc) / 0.1);
+  --str-chat__tertiary-surface-color: oklch(var(--bc) / 0.08);
+  --str-chat__text-color: oklch(var(--bc));
+  --str-chat__text-low-emphasis-color: oklch(var(--bc) / 0.8);
+  --str-chat__disabled-color: oklch(var(--bc) / 0.4);
+  --str-chat__on-disabled-color: oklch(var(--b1));
+  --str-chat__danger-color: oklch(var(--er));
+  --str-chat__info-color: oklch(var(--su));
+  --str-chat__unread-badge-color: oklch(var(--p));
+  --str-chat__on-unread-badge-color: oklch(var(--pc));
+  --str-chat__message-highlight-color: oklch(var(--p) / 0.15);
+  --str-chat__overlay-color: oklch(var(--b1) / 0.9);
+  --str-chat__opaque-surface-background-color: oklch(var(--n));
+  --str-chat__opaque-surface-text-color: oklch(var(--nc));
+}
+
+/* Only two people write here, and the header already names the other one */
+.chat-area .str-chat__message > .str-chat__avatar,
+.chat-area .str-chat__message-simple-name {
+  display: none;
+}
+
+.chat-area .str-chat__message {
+  column-gap: 0;
+}
+
+.chat-area .str-chat__main-panel .str-chat__message-input {
+  border-top: 1px solid oklch(var(--bc) / 0.1);
+}
+
+/* 16px, so that iOS does not zoom in */
+.chat-area .str-chat__textarea textarea {
+  font-size: 1rem;
+}
+
+.chat-area .str-chat__message-actions-box,
+.chat-area .str-chat__reaction-selector .str-chat__message-reactions-options {
+  border: 1px solid oklch(var(--bc) / 0.2);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+}
+
+.chat-area .str-chat__message-actions-box .str-chat__message-actions-list-item-button {
+  min-height: 2.75rem;
+}
+
+.chat-area .str-chat__message-actions-box .str-chat__message-actions-list-item-button:hover {
+  background: oklch(var(--bc) / 0.1);
+}
+
+.chat-area .str-chat__edit-message-form-options {
+  gap: 0.5rem;
+}
+
+.chat-area .str-chat__edit-message-form-options button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+}
+
+.chat-area .str-chat__send-button,
+.chat-area .str-chat__start-recording-audio-button,
+.chat-area .str-chat__file-input-container {
+  display: flex;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Reply, react and "more" beside a message are hard to hit with a finger at their normal size */
+@media (pointer: coarse) {
+  .chat-area .str-chat__message {
+    --str-chat__message-options-button-size: 2.5rem;
+  }
+}
+
+.chat-area .str-chat__modal .str-chat__message-input {
+  border-top: 0;
+}

@@ -1,114 +1,152 @@
-import { useEffect, useState } from "react";
-import { Link, Navigate, useParams } from "react-router";
-import useAuthUser from "../hooks/useAuthUser";
-import useStreamToken from "../hooks/useStreamToken";
-
-import {
-  StreamVideo,
-  StreamVideoClient,
-  StreamCall,
-  CallControls,
-  SpeakerLayout,
-  StreamTheme,
-  CallingState,
-  useCallStateHooks,
-} from "@stream-io/video-react-sdk";
-
-import "@stream-io/video-react-sdk/dist/css/styles.css";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { CallingState, StreamCall, StreamVideo, useCallStateHooks } from "@stream-io/video-react-sdk";
+import { ArrowLeftIcon, WifiOffIcon } from "lucide-react";
 import toast from "react-hot-toast";
+import "@stream-io/video-react-sdk/dist/css/styles.css";
+import "../call.css";
+
+import ActiveCall from "../components/ActiveCall";
+import CallLobby from "../components/CallLobby";
+import EmptyState from "../components/EmptyState";
 import PageLoader from "../components/PageLoader";
+import useAuthUser from "../hooks/useAuthUser";
+import useFriends from "../hooks/useFriends";
+import useOutgoingCall from "../hooks/useOutgoingCall";
+import useStreamToken from "../hooks/useStreamToken";
+import useVideoCall from "../hooks/useVideoCall";
+import { getFriendId } from "../lib/calls";
 
 const CallPage = () => {
   const { id: callId } = useParams();
-  const [client, setClient] = useState(null);
-  const [call, setCall] = useState(null);
-  const [isConnecting, setIsConnecting] = useState(true);
+  const { authUser } = useAuthUser();
+  const [user] = useState(authUser); // a profile change elsewhere must not interrupt the call
+  const { token, apiKey, errorMessage, refetch } = useStreamToken(user);
+  const { friends } = useFriends();
+  const { session, join } = useVideoCall({ user, token, apiKey, callId });
 
-  const { authUser, isLoading } = useAuthUser();
-  const { token, apiKey, errorMessage } = useStreamToken(authUser);
+  const friend = friends.find(({ _id }) => _id === getFriendId(callId, user._id));
+  const backTo = friend ? `/chat/${friend._id}` : "/";
 
-  useEffect(() => {
-    if (!token || !apiKey || !authUser || !callId) return;
+  if (errorMessage) {
+    return (
+      <div className="flex h-dvh items-center justify-center">
+        <EmptyState
+          icon={WifiOffIcon}
+          title="The call could not be prepared"
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <button type="button" className="btn btn-primary" onClick={() => refetch()}>
+                Try again
+              </button>
+              <Link to={backTo} className="btn btn-ghost">
+                Go back
+              </Link>
+            </div>
+          }
+        >
+          {errorMessage}
+        </EmptyState>
+      </div>
+    );
+  }
 
-    let isStale = false;
-    const videoClient = new StreamVideoClient({
-      apiKey,
-      user: {
-        id: authUser._id,
-        name: authUser.fullName,
-        image: authUser.profilePic,
-      },
-      token,
-    });
-    const callInstance = videoClient.call("default", callId);
-
-    setIsConnecting(true);
-
-    const joining = callInstance
-      .join({ create: true })
-      .then(() => {
-        if (isStale) return;
-        setClient(videoClient);
-        setCall(callInstance);
-      })
-      .catch((error) => {
-        if (isStale) return;
-        console.error("Error joining call:", error);
-        toast.error("Could not join the call. Please try again.");
-      })
-      .finally(() => {
-        if (!isStale) setIsConnecting(false);
-      });
-
-    // Leaving the page must end the call, otherwise the camera and microphone stay on
-    return () => {
-      isStale = true;
-      setClient(null);
-      setCall(null);
-      joining
-        .then(async () => {
-          if (callInstance.state.callingState !== CallingState.LEFT) await callInstance.leave();
-          await videoClient.disconnectUser();
-        })
-        .catch((error) => console.error("Error leaving call:", error));
-    };
-  }, [token, apiKey, authUser, callId]);
-
-  if (!errorMessage && (isLoading || isConnecting)) return <PageLoader />;
+  if (!session) return <PageLoader />;
 
   return (
-    <div className="h-screen flex flex-col items-center justify-center">
-      <div className="relative">
-        {client && call ? (
-          <StreamVideo client={client}>
-            <StreamCall call={call}>
-              <CallContent />
-            </StreamCall>
-          </StreamVideo>
-        ) : (
-          <div className="flex flex-col items-center justify-center h-full gap-4 p-4 text-center">
-            <p>{errorMessage || "Could not initialize call. Please refresh or try again later."}</p>
-            <Link to="/" className="btn btn-outline btn-sm">
-              Back to Home
-            </Link>
-          </div>
-        )}
-      </div>
-    </div>
+    <StreamVideo client={session.client}>
+      <StreamCall call={session.call}>
+        <CallContent key={callId} call={session.call} join={join} user={user} friend={friend} backTo={backTo} />
+      </StreamCall>
+    </StreamVideo>
   );
 };
 
-const CallContent = () => {
-  const { useCallCallingState } = useCallStateHooks();
+const CallContent = ({ call, join, user, friend, backTo }) => {
+  const navigate = useNavigate();
+  const { pathname, state } = useLocation();
+  const { useCallCallingState, useRemoteParticipants } = useCallStateHooks();
   const callingState = useCallCallingState();
+  const hasCompany = useRemoteParticipants().length > 0;
+  const [isJoining, setIsJoining] = useState(false);
+  const [error, setError] = useState(null);
 
-  if (callingState === CallingState.LEFT) return <Navigate to="/" />;
+  const { status: ringStatus, startRinging } = useOutgoingCall({ callId: call.id, friendId: friend?._id, hasCompany });
+  const shouldRing = Boolean(state?.ring && friend);
+
+  const ringFriend = async () => {
+    try {
+      await startRinging();
+    } catch (error) {
+      console.error("Error ringing:", error);
+      toast.error(`${friend.fullName} could not be called. Please check your connection.`);
+    }
+  };
+
+  const handleJoin = async () => {
+    setIsJoining(true);
+    setError(null);
+    try {
+      await join();
+      navigate(pathname, { replace: true, state: null }); // a reload must not ring again
+      if (shouldRing && call.state.remoteParticipants.length === 0) await ringFriend();
+    } catch (error) {
+      console.error("Error joining call:", error);
+      setError("Could not join the call. Please check your connection and try again.");
+    } finally {
+      setIsJoining(false);
+    }
+  };
+
+  // Someone who pressed "Accept" has already decided to join
+  const shouldAnswer = useRef(Boolean(state?.answer));
+  useEffect(() => {
+    if (!shouldAnswer.current) return;
+    shouldAnswer.current = false;
+    handleJoin();
+  });
+
+  const handleLeave = useCallback(() => navigate(backTo, { replace: true }), [navigate, backTo]);
+
+  // ended from outside, for example by the owner of the call
+  useEffect(() => {
+    if (callingState === CallingState.LEFT) handleLeave();
+  }, [callingState, handleLeave]);
+
+  const isInCall = [
+    CallingState.JOINED,
+    CallingState.RECONNECTING,
+    CallingState.MIGRATING,
+    CallingState.OFFLINE,
+  ].includes(callingState);
+
+  if (isInCall) {
+    return <ActiveCall friend={friend} ringStatus={ringStatus} onCallAgain={ringFriend} onLeave={handleLeave} />;
+  }
 
   return (
-    <StreamTheme>
-      <SpeakerLayout />
-      <CallControls />
-    </StreamTheme>
+    <div className="flex min-h-dvh flex-col">
+      <header className="p-1 sm:p-3">
+        <Link to={backTo} className="btn btn-ghost px-3">
+          <ArrowLeftIcon className="size-5" aria-hidden="true" />
+          Back
+        </Link>
+      </header>
+      <main className="flex flex-1 items-start px-4 pb-6 sm:px-6 lg:items-center lg:pb-20">
+        <CallLobby
+          call={call}
+          user={user}
+          title={friend ? `Video call with ${friend.fullName}` : "Video call"}
+          joinLabel={shouldRing ? `Call ${friend.fullName.split(" ")[0]}` : "Join call"}
+          isJoining={isJoining}
+          error={
+            error ||
+            (callingState === CallingState.RECONNECTING_FAILED && "The connection was lost. You can join again.")
+          }
+          onJoin={handleJoin}
+        />
+      </main>
+    </div>
   );
 };
 

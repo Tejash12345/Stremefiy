@@ -1,12 +1,9 @@
 import { LoaderIcon } from "lucide-react";
-import { useThemeStore } from "../store/useThemeStore";
 
-const PageLoader = () => {
-  const { theme } = useThemeStore();
-  return (
-    <div className="min-h-screen flex items-center justify-center" data-theme={theme}>
-      <LoaderIcon className="animate-spin size-10 text-primary" />
-    </div>
-  );
-};
+const PageLoader = () => (
+  <div role="status" className="flex h-dvh items-center justify-center">
+    <LoaderIcon className="size-10 animate-spin text-primary" aria-hidden="true" />
+    <span className="sr-only">Loading</span>
+  </div>
+);
 export default PageLoader;

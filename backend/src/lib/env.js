@@ -1,4 +1,16 @@
 import "dotenv/config";
+import { createHmac } from "crypto";
+
+// The Vercel MongoDB Atlas integration names the variable MONGODB_URI.
+if (!process.env.MONGO_URI?.trim() && process.env.MONGODB_URI?.trim()) {
+  process.env.MONGO_URI = process.env.MONGODB_URI;
+}
+
+// Without its own JWT_SECRET_KEY, sign logins with a key derived from the private database
+// connection string. Changing the database password then signs everyone out.
+if (!process.env.JWT_SECRET_KEY?.trim() && process.env.MONGO_URI?.trim()) {
+  process.env.JWT_SECRET_KEY = createHmac("sha256", process.env.MONGO_URI).update("stremefiy login token").digest("hex");
+}
 
 const isMissing = (name) => !process.env[name]?.trim();
 

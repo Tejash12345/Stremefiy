@@ -2,12 +2,29 @@ import { upsertStreamUser } from "../lib/stream.js";
 import User from "../models/User.js";
 import jwt from "jsonwebtoken";
 
+const isString = (value) => typeof value === "string";
+
+const setAuthCookie = (userId, res) => {
+  const token = jwt.sign({ userId }, process.env.JWT_SECRET_KEY, { expiresIn: "7d" });
+
+  res.cookie("jwt", token, {
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+    httpOnly: true, // prevent XSS attacks,
+    sameSite: "strict", // prevent CSRF attacks
+    secure: process.env.NODE_ENV === "production",
+  });
+};
+
 export async function signup(req, res) {
   const { email, password, fullName } = req.body;
 
   try {
     if (!email || !password || !fullName) {
       return res.status(400).json({ message: "All fields are required" });
+    }
+
+    if (![email, password, fullName].every(isString)) {
+      return res.status(400).json({ message: "Invalid input" });
     }
 
     if (password.length < 6) {
@@ -22,7 +39,7 @@ export async function signup(req, res) {
 
     const existingUser = await User.findOne({ email });
     if (existingUser) {
-      return res.status(400).json({ message: "Email already exists, please use a diffrent one" });
+      return res.status(400).json({ message: "Email already exists, please use a different one" });
     }
 
     const idx = Math.floor(Math.random() * 100) + 1; // generate a num between 1-100
@@ -43,23 +60,18 @@ export async function signup(req, res) {
       });
       console.log(`Stream user created for ${newUser.fullName}`);
     } catch (error) {
-      console.log("Error creating Stream user:", error);
+      console.log("Error creating Stream user:", error.message);
     }
 
-    const token = jwt.sign({ userId: newUser._id }, process.env.JWT_SECRET_KEY, {
-      expiresIn: "7d",
-    });
-
-    res.cookie("jwt", token, {
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      httpOnly: true, // prevent XSS attacks,
-      sameSite: "strict", // prevent CSRF attacks
-      secure: process.env.NODE_ENV === "production",
-    });
+    setAuthCookie(newUser._id, res);
 
     res.status(201).json({ success: true, user: newUser });
   } catch (error) {
-    console.log("Error in signup controller", error);
+    // two signups with the same email at the same moment
+    if (error.code === 11000) {
+      return res.status(400).json({ message: "Email already exists, please use a different one" });
+    }
+    console.log("Error in signup controller", error.message);
     res.status(500).json({ message: "Internal Server Error" });
   }
 }
@@ -72,22 +84,17 @@ export async function login(req, res) {
       return res.status(400).json({ message: "All fields are required" });
     }
 
+    if (![email, password].every(isString)) {
+      return res.status(400).json({ message: "Invalid input" });
+    }
+
     const user = await User.findOne({ email });
     if (!user) return res.status(401).json({ message: "Invalid email or password" });
 
     const isPasswordCorrect = await user.matchPassword(password);
     if (!isPasswordCorrect) return res.status(401).json({ message: "Invalid email or password" });
 
-    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET_KEY, {
-      expiresIn: "7d",
-    });
-
-    res.cookie("jwt", token, {
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-      httpOnly: true, // prevent XSS attacks,
-      sameSite: "strict", // prevent CSRF attacks
-      secure: process.env.NODE_ENV === "production",
-    });
+    setAuthCookie(user._id, res);
 
     res.status(200).json({ success: true, user });
   } catch (error) {
@@ -105,7 +112,8 @@ export async function onboard(req, res) {
   try {
     const userId = req.user._id;
 
-    const { fullName, bio, nativeLanguage, learningLanguage, location } = req.body;
+    const { fullName, bio, nativeLanguage, learningLanguage, location, profilePic } =
+      req.body;
 
     if (!fullName || !bio || !nativeLanguage || !learningLanguage || !location) {
       return res.status(400).json({
@@ -123,7 +131,13 @@ export async function onboard(req, res) {
     const updatedUser = await User.findByIdAndUpdate(
       userId,
       {
-        ...req.body,
+        // only profile fields: never spread req.body, it could carry password, email or friends
+        fullName,
+        bio,
+        nativeLanguage,
+        learningLanguage,
+        location,
+        ...(isString(profilePic) && { profilePic }),
         isOnboarded: true,
       },
       { new: true }

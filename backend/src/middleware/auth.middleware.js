@@ -9,9 +9,11 @@ export const protectRoute = async (req, res, next) => {
       return res.status(401).json({ message: "Unauthorized - No token provided" });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
-
-    if (!decoded) {
+    let decoded;
+    try {
+      decoded = jwt.verify(token, process.env.JWT_SECRET_KEY);
+    } catch {
+      // expired, malformed or signed with another secret: the user must log in again
       return res.status(401).json({ message: "Unauthorized - Invalid token" });
     }
 
@@ -25,7 +27,7 @@ export const protectRoute = async (req, res, next) => {
 
     next();
   } catch (error) {
-    console.log("Error in protectRoute middleware", error);
+    console.log("Error in protectRoute middleware", error.message);
     res.status(500).json({ message: "Internal Server Error" });
   }
 };

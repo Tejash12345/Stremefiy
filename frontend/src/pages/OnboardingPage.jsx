@@ -3,7 +3,8 @@ import useAuthUser from "../hooks/useAuthUser";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { completeOnboarding } from "../lib/api";
-import { LoaderIcon, MapPinIcon, ShipWheelIcon, ShuffleIcon } from "lucide-react";
+import { CameraIcon, LoaderIcon, MapPinIcon, ShipWheelIcon, ShuffleIcon } from "lucide-react";
+import { getErrorMessage, showFallbackAvatar } from "../lib/utils";
 import { LANGUAGES } from "../constants";
 
 const OnboardingPage = () => {
@@ -27,7 +28,7 @@ const OnboardingPage = () => {
     },
 
     onError: (error) => {
-      toast.error(error.response.data.message);
+      toast.error(getErrorMessage(error));
     },
   });
 
@@ -60,6 +61,7 @@ const OnboardingPage = () => {
                   <img
                     src={formState.profilePic}
                     alt="Profile Preview"
+                    onError={showFallbackAvatar}
                     className="w-full h-full object-cover"
                   />
                 ) : (

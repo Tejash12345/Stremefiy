@@ -1,9 +1,12 @@
 import { Link, useLocation } from "react-router";
 import useAuthUser from "../hooks/useAuthUser";
+import useFriendRequests from "../hooks/useFriendRequests";
+import { showFallbackAvatar } from "../lib/utils";
 import { BellIcon, HomeIcon, ShipWheelIcon, UsersIcon } from "lucide-react";
 
 const Sidebar = () => {
   const { authUser } = useAuthUser();
+  const { incomingRequests } = useFriendRequests();
   const location = useLocation();
   const currentPath = location.pathname;
 
@@ -47,6 +50,9 @@ const Sidebar = () => {
         >
           <BellIcon className="size-5 text-base-content opacity-70" />
           <span>Notifications</span>
+          {incomingRequests.length > 0 && (
+            <span className="badge badge-primary badge-sm ml-auto">{incomingRequests.length}</span>
+          )}
         </Link>
       </nav>
 
@@ -55,7 +61,7 @@ const Sidebar = () => {
         <div className="flex items-center gap-3">
           <div className="avatar">
             <div className="w-10 rounded-full">
-              <img src={authUser?.profilePic} alt="User Avatar" />
+              <img src={authUser?.profilePic} alt="User Avatar" onError={showFallbackAvatar} />
             </div>
           </div>
           <div className="flex-1">

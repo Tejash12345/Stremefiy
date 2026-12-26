@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
 import useAuthUser from "../hooks/useAuthUser";
-import { useQuery } from "@tanstack/react-query";
-import { getStreamToken } from "../lib/api";
+import useStreamToken from "../hooks/useStreamToken";
 
 import {
   Channel,
@@ -19,39 +18,34 @@ import toast from "react-hot-toast";
 import ChatLoader from "../components/ChatLoader";
 import CallButton from "../components/CallButton";
 
-const STREAM_API_KEY = import.meta.env.VITE_STREAM_API_KEY;
-
 const ChatPage = () => {
   const { id: targetUserId } = useParams();
 
   const [chatClient, setChatClient] = useState(null);
   const [channel, setChannel] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [hasFailed, setHasFailed] = useState(false);
 
   const { authUser } = useAuthUser();
 
-  const { data: tokenData } = useQuery({
-    queryKey: ["streamToken"],
-    queryFn: getStreamToken,
-    enabled: !!authUser, // this will run only when authUser is available
-  });
+  const { token, apiKey, errorMessage } = useStreamToken(authUser);
 
   useEffect(() => {
+    if (!token || !apiKey || !authUser) return;
+
+    let isStale = false;
+    // One client per visit, not the shared singleton: that one stays connected as the first user
+    // and rejects whoever logs in next.
+    const client = new StreamChat(apiKey);
+
     const initChat = async () => {
-      if (!tokenData?.token || !authUser) return;
-
       try {
-        console.log("Initializing stream chat client...");
-
-        const client = StreamChat.getInstance(STREAM_API_KEY);
-
         await client.connectUser(
           {
             id: authUser._id,
             name: authUser.fullName,
             image: authUser.profilePic,
           },
-          tokenData.token
+          token
         );
 
         //
@@ -67,32 +61,58 @@ const ChatPage = () => {
 
         await currChannel.watch();
 
+        if (isStale) return;
         setChatClient(client);
         setChannel(currChannel);
       } catch (error) {
+        if (isStale) return;
         console.error("Error initializing chat:", error);
+        setHasFailed(true);
         toast.error("Could not connect to chat. Please try again.");
-      } finally {
-        setLoading(false);
       }
     };
 
-    initChat();
-  }, [tokenData, authUser, targetUserId]);
+    setHasFailed(false);
+    const connecting = initChat();
 
-  const handleVideoCall = () => {
-    if (channel) {
-      const callUrl = `${window.location.origin}/call/${channel.id}`;
+    return () => {
+      isStale = true;
+      setChatClient(null);
+      setChannel(null);
+      connecting
+        .then(() => client.disconnectUser())
+        .catch((error) => console.error("Error disconnecting chat:", error));
+    };
+  }, [token, apiKey, authUser, targetUserId]);
 
-      channel.sendMessage({
+  const handleVideoCall = async () => {
+    if (!channel) return;
+
+    const callUrl = `${window.location.origin}/call/${channel.id}`;
+
+    try {
+      await channel.sendMessage({
         text: `I've started a video call. Join me here: ${callUrl}`,
       });
-
       toast.success("Video call link sent successfully!");
+    } catch (error) {
+      console.error("Error sending call link:", error);
+      toast.error("Could not send the video call link.");
     }
   };
 
-  if (loading || !chatClient || !channel) return <ChatLoader />;
+  if (errorMessage || hasFailed) {
+    return (
+      <div className="h-[80vh] flex flex-col items-center justify-center gap-4 p-4 text-center">
+        <p>{errorMessage || "Could not connect to chat. Please refresh or try again later."}</p>
+        <Link to="/" className="btn btn-outline btn-sm">
+          Back to Home
+        </Link>
+      </div>
+    );
+  }
+
+  if (!chatClient || !channel) return <ChatLoader />;
 
   return (
     <div className="h-[93vh]">

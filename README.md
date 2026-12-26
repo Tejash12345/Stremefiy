@@ -53,3 +53,16 @@ cd frontend
 npm install
 npm run dev
 ```
+
+## ▲ Deploy on Vercel
+
+One project serves both parts: the Vite build as static files and the Express app as the function `api/index.js`.
+`vercel.json` already contains the build settings, so import the repository with these project settings:
+
+- Root Directory: the repository root (leave empty)
+- Framework Preset: Other
+- Node.js version: 24.x (set by `engines` in `package.json`)
+
+Add the variables listed in `.env.example` under Settings → Environment Variables, then deploy.
+MongoDB Atlas must accept connections from Vercel, whose addresses change: Network Access → `0.0.0.0/0`.
+Open `/api/health` to check the deployment: it names any missing variable or reports that the database is unavailable.

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { getUserFriends } from "../lib/api";
 import FriendCard from "../components/FriendCard";
@@ -45,8 +45,10 @@ const FriendsPage = () => {
     return filteredFriends.slice(startIndex, startIndex + friendsPerPage);
   }, [filteredFriends, page]);
 
+  const totalPages = Math.max(1, Math.ceil(filteredFriends.length / friendsPerPage));
+
   const handleNextPage = () => {
-    if (paginatedFriends.length === friendsPerPage) {
+    if (page < totalPages) {
       setPage((prev) => prev + 1);
     }
   };
@@ -55,11 +57,6 @@ const FriendsPage = () => {
     if (page > 1) {
       setPage((prev) => prev - 1);
     }
-  };
-
-  const sendFriendRequest = (friendId) => {
-    // Handle sending a friend request API call here
-    console.log(`Friend request sent to ${friendId}`);
   };
 
   return (
@@ -75,12 +72,18 @@ const FriendsPage = () => {
               type="text"
               placeholder="Search by name..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setPage(1);
+              }}
               className="input input-bordered w-full sm:w-64"
             />
             <select
               value={filterLanguage}
-              onChange={(e) => setFilterLanguage(e.target.value)}
+              onChange={(e) => {
+                setFilterLanguage(e.target.value);
+                setPage(1);
+              }}
               className="select select-bordered w-full sm:w-48"
             >
               {uniqueLanguages.map((lang) => (
@@ -104,16 +107,14 @@ const FriendsPage = () => {
           <div className="flex justify-center py-12">
             <span className="loading loading-spinner loading-lg" />
           </div>
-        ) : paginatedFriends.length === 0 ? (
+        ) : friends.length === 0 ? (
           <NoFriendsFound />
+        ) : filteredFriends.length === 0 ? (
+          <p className="text-center opacity-70 py-12">No friends match your search.</p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {paginatedFriends.map((friend) => (
-              <FriendCard
-                key={friend._id}
-                friend={friend}
-                onSendRequest={() => sendFriendRequest(friend._id)} // Send request only
-              />
+              <FriendCard key={friend._id} friend={friend} />
             ))}
           </div>
         )}
@@ -126,10 +127,10 @@ const FriendsPage = () => {
           >
             Previous
           </button>
-          <span className="text-lg">Page {page}</span>
+          <span className="text-lg">Page {page} of {totalPages}</span>
           <button
             onClick={handleNextPage}
-            disabled={paginatedFriends.length < friendsPerPage}
+            disabled={page >= totalPages}
             className="btn btn-outline"
           >
             Next

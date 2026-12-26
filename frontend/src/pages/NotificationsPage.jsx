@@ -1,26 +1,25 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { acceptFriendRequest, getFriendRequests } from "../lib/api";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import toast from "react-hot-toast";
+import { acceptFriendRequest } from "../lib/api";
+import { getErrorMessage, showFallbackAvatar } from "../lib/utils";
+import useFriendRequests from "../hooks/useFriendRequests";
 import { BellIcon, ClockIcon, MessageSquareIcon, UserCheckIcon } from "lucide-react";
 import NoNotificationsFound from "../components/NoNotificationsFound";
 
 const NotificationsPage = () => {
   const queryClient = useQueryClient();
 
-  const { data: friendRequests, isLoading } = useQuery({
-    queryKey: ["friendRequests"],
-    queryFn: getFriendRequests,
-  });
+  const { incomingRequests, acceptedRequests, isLoading } = useFriendRequests();
 
   const { mutate: acceptRequestMutation, isPending } = useMutation({
     mutationFn: acceptFriendRequest,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["friendRequests"] });
       queryClient.invalidateQueries({ queryKey: ["friends"] });
+      queryClient.invalidateQueries({ queryKey: ["users"] });
     },
+    onError: (error) => toast.error(getErrorMessage(error)),
   });
-
-  const incomingRequests = friendRequests?.incomingReqs || [];
-  const acceptedRequests = friendRequests?.acceptedReqs || [];
 
   return (
     <div className="p-4 sm:p-6 lg:p-8">
@@ -51,7 +50,11 @@ const NotificationsPage = () => {
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3">
                             <div className="avatar w-14 h-14 rounded-full bg-base-300">
-                              <img src={request.sender.profilePic} alt={request.sender.fullName} />
+                              <img
+                                src={request.sender.profilePic}
+                                alt={request.sender.fullName}
+                                onError={showFallbackAvatar}
+                              />
                             </div>
                             <div>
                               <h3 className="font-semibold">{request.sender.fullName}</h3>
@@ -98,6 +101,7 @@ const NotificationsPage = () => {
                             <img
                               src={notification.recipient.profilePic}
                               alt={notification.recipient.fullName}
+                              onError={showFallbackAvatar}
                             />
                           </div>
                           <div className="flex-1">

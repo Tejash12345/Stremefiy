@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import User from "../models/User.js";
 import FriendRequest from "../models/FriendRequest.js";
 
@@ -12,7 +13,7 @@ export async function getRecommendedUsers(req, res) {
         { _id: { $nin: currentUser.friends } }, // exclude current user's friends
         { isOnboarded: true },
       ],
-    });
+    }).select("fullName profilePic bio nativeLanguage learningLanguage location");
     res.status(200).json(recommendedUsers);
   } catch (error) {
     console.error("Error in getRecommendedUsers controller", error.message);
@@ -41,6 +42,10 @@ export async function sendFriendRequest(req, res) {
     // prevent sending req to yourself
     if (myId === recipientId) {
       return res.status(400).json({ message: "You can't send friend request to yourself" });
+    }
+
+    if (!mongoose.isValidObjectId(recipientId)) {
+      return res.status(400).json({ message: "Invalid user id" });
     }
 
     const recipient = await User.findById(recipientId);
@@ -82,6 +87,10 @@ export async function sendFriendRequest(req, res) {
 export async function acceptFriendRequest(req, res) {
   try {
     const { id: requestId } = req.params;
+
+    if (!mongoose.isValidObjectId(requestId)) {
+      return res.status(400).json({ message: "Invalid friend request id" });
+    }
 
     const friendRequest = await FriendRequest.findById(requestId);
 
@@ -126,7 +135,11 @@ export async function getFriendRequests(req, res) {
       status: "accepted",
     }).populate("recipient", "fullName profilePic");
 
-    res.status(200).json({ incomingReqs, acceptedReqs });
+    res.status(200).json({
+      // populate gives null when that account was deleted
+      incomingReqs: incomingReqs.filter((request) => request.sender),
+      acceptedReqs: acceptedReqs.filter((request) => request.recipient),
+    });
   } catch (error) {
     console.log("Error in getPendingFriendRequests controller", error.message);
     res.status(500).json({ message: "Internal Server Error" });
@@ -140,7 +153,7 @@ export async function getOutgoingFriendReqs(req, res) {
       status: "pending",
     }).populate("recipient", "fullName profilePic nativeLanguage learningLanguage");
 
-    res.status(200).json(outgoingRequests);
+    res.status(200).json(outgoingRequests.filter((request) => request.recipient));
   } catch (error) {
     console.log("Error in getOutgoingFriendReqs controller", error.message);
     res.status(500).json({ message: "Internal Server Error" });

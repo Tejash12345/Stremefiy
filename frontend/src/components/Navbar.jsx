@@ -3,6 +3,8 @@ import useAuthUser from "../hooks/useAuthUser";
 import { BellIcon, LogOutIcon, ShipWheelIcon } from "lucide-react";
 import ThemeSelector from "./ThemeSelector";
 import useLogout from "../hooks/useLogout";
+import useFriendRequests from "../hooks/useFriendRequests";
+import { showFallbackAvatar } from "../lib/utils";
 
 const Navbar = () => {
   const { authUser } = useAuthUser();
@@ -16,6 +18,7 @@ const Navbar = () => {
   // });
 
   const { logoutMutation } = useLogout();
+  const { incomingRequests } = useFriendRequests();
 
   return (
     <nav className="bg-base-200 border-b border-base-300 sticky top-0 z-30 h-16 flex items-center">
@@ -35,8 +38,15 @@ const Navbar = () => {
 
           <div className="flex items-center gap-3 sm:gap-4 ml-auto">
             <Link to={"/notifications"}>
-              <button className="btn btn-ghost btn-circle">
-                <BellIcon className="h-6 w-6 text-base-content opacity-70" />
+              <button className="btn btn-ghost btn-circle" aria-label="Notifications">
+                <div className="indicator">
+                  <BellIcon className="h-6 w-6 text-base-content opacity-70" />
+                  {incomingRequests.length > 0 && (
+                    <span className="badge badge-primary badge-xs indicator-item">
+                      {incomingRequests.length}
+                    </span>
+                  )}
+                </div>
               </button>
             </Link>
           </div>
@@ -46,12 +56,17 @@ const Navbar = () => {
 
           <div className="avatar">
             <div className="w-9 rounded-full">
-              <img src={authUser?.profilePic} alt="User Avatar" rel="noreferrer" />
+              <img
+                src={authUser?.profilePic}
+                alt="User Avatar"
+                rel="noreferrer"
+                onError={showFallbackAvatar}
+              />
             </div>
           </div>
 
           {/* Logout button */}
-          <button className="btn btn-ghost btn-circle" onClick={logoutMutation}>
+          <button className="btn btn-ghost btn-circle" onClick={() => logoutMutation()} aria-label="Logout">
             <LogOutIcon className="h-6 w-6 text-base-content opacity-70" />
           </button>
         </div>

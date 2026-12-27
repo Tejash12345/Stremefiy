@@ -23,14 +23,19 @@ export async function getRecommendedUsers(req, res) {
 
 const PARTNERS_PER_PAGE = 12;
 
-// Finds "Lucía" when someone types "lucia"
-const LETTER_VARIANTS = { a: "aáàâäãåā", c: "cç", e: "eéèêëē", i: "iíìîïīı", n: "nñ", o: "oóòôöõōø", s: "sşš", u: "uúùûüū", y: "yýÿ" };
+// Finds "Lucía" when someone types "lucia". Only for Latin letters: elsewhere, for example in Hindi,
+// the marks are vowels, and without them a name no longer matches itself.
+const LETTER_VARIANTS = { a: "aáàâäãåā", c: "cç", e: "eéèêëē", i: "iíìîïīıİ", n: "nñ", o: "oóòôöõōø", s: "sşš", u: "uúùûüū", y: "yýÿ" };
 const toSearchPattern = (text) =>
   text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
     .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-    .replace(/[a-z]/gi, (letter) => (LETTER_VARIANTS[letter.toLowerCase()] ? `[${LETTER_VARIANTS[letter.toLowerCase()]}]` : letter));
+    .replace(/\p{Script=Latin}\p{M}*/gu, (letter) => {
+      const typed = letter.normalize("NFC"); // may not be in the list, like "ž"
+      const plain = letter.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+      const variants = Object.values(LETTER_VARIANTS).find((list) => list.includes(plain)) || plain;
+      // Never two ways to match the same letter: long searches would take the database seconds
+      return [...typed].length === 1 ? `[${variants}${typed}]` : `(?:[${variants}]|${typed})`;
+    });
 
 // People to practise with, best match first. "mutual": each speaks what the other learns.
 export async function getPartners(req, res) {

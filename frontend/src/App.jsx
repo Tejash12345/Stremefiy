@@ -36,7 +36,7 @@ const MembersOnly = () => {
     return <Navigate to="/login" state={wasSignedIn ? null : { from: location.pathname }} replace />;
   }
   if (!authUser.isOnboarded) return <Navigate to="/onboarding" state={location.state} replace />;
-  return <Outlet />;
+  return <Outlet key={authUser._id} />; // another account starts with fresh pages, not with this one's forms
 };
 
 const GuestsOnly = () => {
@@ -72,7 +72,7 @@ const App = () => {
         <Route
           path="/onboarding"
           element={
-            !authUser ? <Navigate to="/login" /> : authUser.isOnboarded ? <Navigate to="/" /> : <OnboardingPage />
+            !authUser ? <Navigate to="/login" /> : authUser.isOnboarded ? <Navigate to="/" /> : <OnboardingPage key={authUser._id} />
           }
         />
 

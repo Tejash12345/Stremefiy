@@ -27,6 +27,7 @@ const LanguageHelper = () => {
 
   const isTooLong = text.length > MAX_LENGTH;
   const isUnchanged = data?.text === variables?.text.trim();
+  const isOutdated = data && variables.text !== text; // using it would drop what was typed since
   const ask = (request) => mutate({ ...request, text });
 
   const applySuggestion = () => {
@@ -51,13 +52,17 @@ const LanguageHelper = () => {
             </button>
           </div>
           <div className="flex items-center justify-between gap-3 pb-1 pr-1">
-            <p className="text-xs text-base-content/80">{data && "Made by AI, only you see this"}</p>
+            <p className="text-xs text-base-content/80">
+              {data && "Made by AI, only you see this."}
+              {isOutdated && " You have changed your message, so check it again."}
+            </p>
             {error ? (
-              <button type="button" className="btn btn-outline h-11 min-h-11" onClick={() => mutate(variables)}>
+              <button type="button" className="btn btn-outline h-11 min-h-11" onClick={() => ask(variables)} disabled={isTooLong}>
                 Try again
               </button>
             ) : (
-              !isUnchanged && (
+              !isUnchanged &&
+              !isOutdated && (
                 <button type="button" className="btn btn-primary h-11 min-h-11" onClick={applySuggestion}>
                   Use this
                 </button>

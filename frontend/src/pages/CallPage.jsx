@@ -51,7 +51,8 @@ const CallPage = () => {
     );
   }
 
-  if (!session) return <PageLoader />;
+  // After accepting another call from this page, the session is still the old call for one render
+  if (session?.call.id !== callId) return <PageLoader />;
 
   return (
     <StreamVideo client={session.client}>
@@ -74,6 +75,14 @@ const CallContent = ({ call, join, user, friend, backTo }) => {
   const { status: ringStatus, startRinging } = useOutgoingCall({ callId: call.id, friendId: friend?._id, hasCompany });
   const shouldRing = Boolean(state?.ring && friend);
 
+  const hasLeft = useRef(false);
+  useEffect(() => {
+    hasLeft.current = false;
+    return () => {
+      hasLeft.current = true;
+    };
+  }, []);
+
   const ringFriend = async () => {
     try {
       await startRinging();
@@ -88,6 +97,7 @@ const CallContent = ({ call, join, user, friend, backTo }) => {
     setError(null);
     try {
       await join();
+      if (hasLeft.current) return; // went back or accepted another call while this one was connecting
       navigate(pathname, { replace: true, state: null }); // a reload must not ring again
       if (shouldRing && call.state.remoteParticipants.length === 0) await ringFriend();
     } catch (error) {
@@ -97,14 +107,6 @@ const CallContent = ({ call, join, user, friend, backTo }) => {
       setIsJoining(false);
     }
   };
-
-  // Someone who pressed "Accept" has already decided to join
-  const shouldAnswer = useRef(Boolean(state?.answer));
-  useEffect(() => {
-    if (!shouldAnswer.current) return;
-    shouldAnswer.current = false;
-    handleJoin();
-  });
 
   const handleLeave = useCallback(() => navigate(backTo, { replace: true }), [navigate, backTo]);
 
@@ -119,6 +121,14 @@ const CallContent = ({ call, join, user, friend, backTo }) => {
     CallingState.MIGRATING,
     CallingState.OFFLINE,
   ].includes(callingState);
+
+  // Someone who pressed "Accept" has already decided to join, also when this call was already open
+  const answered = useRef(null);
+  useEffect(() => {
+    if (!state?.answer || answered.current === state) return;
+    answered.current = state;
+    if (!isJoining && !isInCall) handleJoin();
+  });
 
   if (isInCall) {
     return <ActiveCall friend={friend} ringStatus={ringStatus} onCallAgain={ringFriend} onLeave={handleLeave} />;

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import useAuthUser from "./useAuthUser";
 import useFriends, { friendsQuery } from "./useFriends";
@@ -59,12 +59,20 @@ const useChatConnection = () => {
   const { authUser } = useAuthUser();
   const queryClient = useQueryClient();
   const member = authUser?.isOnboarded ? authUser : null;
+  const memberId = member?._id;
   const { token, apiKey } = useStreamToken(member);
   const client = useChatStore((state) => state.client);
   const attempt = useChatStore((state) => state.attempt);
 
+  // Only another person needs a new connection. A new friend or a changed profile must not interrupt
+  // the chat, and the server passes profile changes on to Stream.
+  const profile = useRef(null);
   useEffect(() => {
-    if (!member || !token || !apiKey) return;
+    profile.current = member;
+  }, [member]);
+
+  useEffect(() => {
+    if (!memberId || !token || !apiKey) return;
 
     const store = useChatStore;
     let isStale = false;
@@ -93,7 +101,7 @@ const useChatConnection = () => {
         if (incomingCall?.messageId === message.id) store.setState({ incomingCall: null });
         return;
       }
-      if (incomingCall?.messageId === message.id || getFriendId(message.call.id, member._id) !== message.user.id) return;
+      if (incomingCall?.messageId === message.id || getFriendId(message.call.id, memberId) !== message.user.id) return;
       if (!(await isFriend(message.user.id).catch(() => false)) || finishedCalls.has(message.id) || isStale) return;
 
       store.setState({ incomingCall: { messageId: message.id, callId: message.call.id, caller: message.user } });
@@ -121,7 +129,8 @@ const useChatConnection = () => {
 
       // Not the shared singleton: that one stays connected as the first user and rejects whoever logs in next.
       chatClient = new StreamChat(apiKey);
-      await chatClient.connectUser({ id: member._id, name: member.fullName, image: member.profilePic }, token);
+      const { fullName, profilePic } = profile.current;
+      await chatClient.connectUser({ id: memberId, name: fullName, image: profilePic }, token);
       await loadChannels(chatClient);
       if (isStale) return;
 
@@ -145,7 +154,15 @@ const useChatConnection = () => {
         .then(() => chatClient?.disconnectUser())
         .catch((error) => console.error("Error disconnecting chat:", error));
     };
-  }, [member, token, apiKey, attempt, queryClient]);
+  }, [memberId, token, apiKey, attempt, queryClient]);
+
+  // The open connection sends its name and photo again whenever it reconnects. With the old ones it
+  // would undo a profile change in Stream.
+  const { fullName, profilePic } = member || {};
+  useEffect(() => {
+    if (!client || client.userID !== memberId) return;
+    client.dispatchEvent({ type: "user.updated", user: { ...client.user, name: fullName, image: profilePic } });
+  }, [client, memberId, fullName, profilePic]);
 
   // Friends without a chat yet are not part of any channel, so their presence is asked for separately
   const { friends } = useFriends({ enabled: Boolean(member) });

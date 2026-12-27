@@ -4,7 +4,7 @@ import { getErrorMessage } from "../lib/utils";
 
 const useStreamToken = (authUser) => {
   const { data, error, refetch } = useQuery({
-    queryKey: ["streamToken"],
+    queryKey: ["streamToken", authUser?._id], // Stream rejects the token of another user
     queryFn: getStreamToken,
     enabled: !!authUser, // this will run only when authUser is available
     staleTime: Infinity,

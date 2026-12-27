@@ -20,7 +20,8 @@ export const getAuthUser = async () => {
     return res.data;
   } catch (error) {
     console.log("Error in getAuthUser:", error);
-    return null;
+    if (error.response?.status === 401) return null; // signed out
+    throw error;
   }
 };
 
